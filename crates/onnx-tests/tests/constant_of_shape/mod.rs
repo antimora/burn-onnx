@@ -7,7 +7,8 @@ include_models!(
     constant_of_shape_scalar_custom_value,
     constant_of_shape_tensor,
     constant_of_shape_shape_optimization,
-    constant_of_shape_with_constant_input
+    constant_of_shape_with_constant_input,
+    constant_of_shape_zero_dim
 );
 
 #[cfg(test)]
@@ -17,10 +18,13 @@ mod tests {
 
     #[test]
     fn constant_of_shape() {
-        // This tests shape is being passed directly to the model
+        // The shape is a runtime graph input tensor
         let device = Default::default();
         let model = constant_of_shape::Model::new(&device);
-        let input_shape = [2i64, 3i64, 2i64];
+        let input_shape = Tensor::<1, Int>::from_data(
+            TensorData::from([2i64, 3, 2]),
+            (&device, burn::tensor::DType::I64),
+        );
         let expected = Tensor::<3>::full([2, 3, 2], 1.125, &device).to_data();
 
         let output = model.forward(input_shape);
@@ -87,7 +91,10 @@ mod tests {
         let model = constant_of_shape_tensor::Model::new(&device);
 
         // Input is shape [2, 3]
-        let shape_input = [2i64, 3i64];
+        let shape_input = Tensor::<1, Int>::from_data(
+            TensorData::from([2i64, 3]),
+            (&device, burn::tensor::DType::I64),
+        );
         let output = model.forward(shape_input);
 
         // Output should be a 2x3 tensor filled with 0.0 (default)
@@ -128,5 +135,26 @@ mod tests {
         assert_eq!(output.dims(), [2, 3, 4]);
         let expected = TensorData::from([[[1i64; 4]; 3]; 2]);
         output.to_data().assert_eq(&expected, true);
+    }
+
+    #[test]
+    fn constant_of_shape_zero_dim() {
+        let device = Default::default();
+        let model = constant_of_shape_zero_dim::Model::from_file(
+            concat!(env!("OUT_DIR"), "/model/constant_of_shape_zero_dim.bpk"),
+            &device,
+        );
+        let shape = |dims: [i64; 2]| {
+            Tensor::<1, Int>::from_data(TensorData::from(dims), (&device, burn::tensor::DType::I64))
+        };
+
+        let empty = model.forward(shape([2, 0]));
+        assert_eq!(empty.dims(), [2, 0]);
+        assert_eq!(empty.dtype(), burn::tensor::DType::I32);
+
+        let filled = model.forward(shape([2, 3]));
+        filled
+            .to_data()
+            .assert_eq(&TensorData::from([[7i32, 7, 7], [7, 7, 7]]), true);
     }
 }

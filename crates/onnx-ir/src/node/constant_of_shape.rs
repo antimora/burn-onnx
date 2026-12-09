@@ -185,8 +185,13 @@ impl NodeProcessor for ConstantOfShapeProcessor {
             }
         };
 
-        // Update the input type to be a shape
-        node.inputs[0].ty = ArgType::Shape(rank);
+        // Update the input type to be a shape. A runtime tensor input keeps its type: it may be a
+        // graph input, whose signature must stay a tensor, and codegen reads its values back.
+        let runtime_tensor =
+            matches!(node.inputs[0].ty, ArgType::Tensor(_)) && node.inputs[0].value().is_none();
+        if !runtime_tensor {
+            node.inputs[0].ty = ArgType::Shape(rank);
+        }
 
         // Optimization: When input is 1D and value type is Int64,
         // output Shape type to keep shape operations in the Shape domain.
